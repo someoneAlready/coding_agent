@@ -1,0 +1,53 @@
+export const IPC = {
+  runtimeInfo: 'app:runtime-info',
+  pickDirectory: 'app:pick-directory',
+  openPath: 'app:open-path',
+  openExternal: 'app:open-external',
+  revealInFolder: 'app:reveal-in-folder',
+  statPath: 'app:stat-path',
+  getSettings: 'settings:get',
+  saveSettings: 'settings:save',
+  readClipboardImage: 'app:read-clipboard-image',
+
+  sessionCreate: 'session:create',
+  sessionClose: 'session:close',
+  sessionSend: 'session:send',
+  sessionRecall: 'session:recall',
+  sessionResumeQueue: 'session:resume-queue',
+  sessionInterrupt: 'session:interrupt',
+  sessionSetPermissionMode: 'session:set-permission-mode',
+  sessionSetModel: 'session:set-model',
+  sessionSetEffort: 'session:set-effort',
+  sessionAnswerPermission: 'session:answer-permission',
+  sessionContextUsage: 'session:context-usage',
+  sessionCost: 'session:cost',
+  sessionListModels: 'session:list-models',
+  worktreeList: 'worktree:list',
+  worktreeChanges: 'worktree:changes',
+  worktreeCreate: 'worktree:create',
+
+  historyList: 'history:list',
+  historyLoad: 'history:load',
+  projectForget: 'project:forget',
+  projectDeleteHistory: 'project:delete-history',
+  trashList: 'trash:list',
+  trashAdd: 'trash:add',
+  trashRestore: 'trash:restore',
+  trashPurge: 'trash:purge',
+  getLocale: 'app:locale',
+
+  specList: 'spec:list',
+  specGet: 'spec:get',
+  specCreate: 'spec:create',
+  specGenerate: 'spec:generate',
+  specSaveFile: 'spec:save-file',
+  specToggleTask: 'spec:toggle-task',
+  specDelete: 'spec:delete',
+  specTaskPrompt: 'spec:task-prompt',
+
+  getPayload: 'payload:get',
+
+  sessionEvent: 'session:event',
+  /** Main -> renderer: the app menu asked to open Settings. */
+  openSettings: 'app:open-settings'
+} as const
