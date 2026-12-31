@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } 
 import { ArrowUp, FileText, ListOrdered, Paperclip, Square } from 'lucide-react'
 import type { ComposerAttachment, EffortLevel, ImageAttachment, ModelOption, PermissionMode } from '@shared/types'
 import { collectFileAttachments, isFileDrag } from '../../lib/fileAttachments'
+import { findModelOption } from '../../lib/modelLabels'
 import { EMPTY_DRAFT, useStore, type SessionState } from '../../store'
 import { Button, IconButton } from '../common/Button'
 import { EffortMenu, ModeMenu, ModelMenu } from './ModeMenu'
@@ -317,15 +318,14 @@ export function Composer({
             </IconButton>
             <ModeMenu mode={session.permissionMode} onChangeMode={onChangeMode} />
             <ModelMenu
-              currentModel={session.model}
+              currentModel={session.model ?? session.init?.model}
               models={models}
               onLoadModels={onLoadModels}
               onChangeModel={onChangeModel}
             />
             <EffortMenu
               effort={session.effort}
-              model={models.find((option) => option.value === (session.model ?? 'default')) ??
-                models.find((option) => option.resolvedModel === session.model)}
+              model={findModelOption(session.model ?? session.init?.model, models)}
               disabled={session.running || session.effortUpdating || !!composerAction}
               onChangeEffort={onChangeEffort}
             />

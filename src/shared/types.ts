@@ -424,6 +424,32 @@ export interface CreateSpecOptions {
   requirement: string
 }
 
+export interface ChromeViewport {
+  width: number
+  height: number
+}
+
+export type ChromeInput =
+  | { type: 'back' }
+  | { type: 'reload' }
+  | { type: 'input_text'; text: string }
+  | { type: 'input_composition'; text: string }
+  | { type: 'input_mouse'; eventType: 'mousePressed' | 'mouseReleased' | 'mouseMoved' | 'mouseWheel'; x: number; y: number; button: 'left' | 'middle' | 'right' | 'none'; buttons: number; clickCount: number; modifiers: number; deltaX?: number; deltaY?: number }
+  | { type: 'input_keyboard'; eventType: 'keyDown' | 'keyUp'; key: string; code: string; text: string; windowsVirtualKeyCode: number; modifiers: number }
+
+export interface ChromeSubscription {
+  send(stream: number, input: ChromeInput): void
+  stop(): void
+}
+
+export type ChromePreviewEvent =
+  | { type: 'sessions'; names: string[]; active: string | null }
+  | ({ type: 'frame'; jpeg: string; stream: number } & ChromeViewport)
+  | { type: 'page'; host: string }
+  | { type: 'history'; stream: number; canGoBack: boolean }
+  | { type: 'inputError' }
+  | { type: 'disconnected' }
+
 export interface ClaudeApi {
   platform: string
 
@@ -451,7 +477,10 @@ export interface ClaudeApi {
   answerPermission(request: { requestId: string; sessionId: string; decision: PermissionDecision }): Promise<void>
   getContextUsage(localId: string): Promise<ContextUsage | null>
   getSessionCost(localId: string): Promise<string | null>
-  listModels(localId: string): Promise<UsageInfo | null>
+  /** null: discover only; empty string: follow the newest browser. */
+  watchChrome(localId: string, name: string | null, listener: (event: ChromePreviewEvent) => void): ChromeSubscription
+  /** Omit localId to refresh the global catalog from a new CLI process. */
+  listModels(localId?: string): Promise<UsageInfo | null>
   listWorktrees(cwd: string): Promise<WorktreeContext>
   getWorktreeChanges(localId: string): Promise<WorktreeChanges | null>
   createWorktree(cwd: string, name: string): Promise<WorktreeInfo>

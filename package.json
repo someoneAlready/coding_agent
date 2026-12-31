@@ -8,6 +8,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/prepare-chrome.cjs",
+    "prestart": "node scripts/prepare-chrome.cjs",
     "dev": "electron-vite dev",
     "start": "electron-vite preview",
     "test": "tmp=$(mktemp -d) && trap 'rm -rf \"$tmp\"' EXIT && esbuild tests/*.test.ts --tsconfig=tsconfig.node.json --bundle --platform=node --out-extension:.js=.cjs --outdir=\"$tmp\" && node --test \"$tmp\"/*.test.cjs",

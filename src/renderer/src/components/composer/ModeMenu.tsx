@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { EFFORT_LEVELS, type EffortLevel, type ModelOption, type PermissionMode } from '@shared/types'
 import { useT, type MessageKey } from '../../i18n'
+import { findModelOption, modelLabel } from '../../lib/modelLabels'
 
 const MODES: Array<{ value: PermissionMode; label: MessageKey; hint: MessageKey }> = [
   { value: 'default', label: 'mode.ask', hint: 'mode.ask.hint' },
@@ -81,11 +82,12 @@ export function ModeMenu({
   )
 }
 
-/** Used until the CLI's list_models lands (it needs a live session process). */
-const FALLBACK_MODELS: ModelOption[] = ['default', 'opus', 'sonnet', 'haiku'].map((value) => ({
-  value,
-  displayName: value
-}))
+/** Used until the CLI catalog arrives. */
+const FALLBACK_MODELS: ModelOption[] = [
+  { value: 'opus', displayName: 'Opus' },
+  { value: 'sonnet', displayName: 'Sonnet' },
+  { value: 'haiku', displayName: 'Haiku' }
+]
 
 /** Model picker: a second trigger next to the permission mode. */
 export function ModelMenu({
@@ -94,7 +96,7 @@ export function ModelMenu({
   onLoadModels,
   onChangeModel
 }: {
-  currentModel: string | null
+  currentModel?: string | null
   models: ModelOption[]
   onLoadModels: () => void
   onChangeModel: (model: string) => void
@@ -116,17 +118,8 @@ export function ModelMenu({
     return [{ value: 'default', displayName: t('mode.modelDefault') }, ...source]
   }, [models, t])
 
-  const isActiveModel = (option: ModelOption): boolean =>
-    option.value === currentModel ||
-    (option.resolvedModel != null && option.resolvedModel === currentModel)
-
-  // Trigger label: prefer the display name, else shorten the raw model id.
-  const label = useMemo(() => {
-    if (!currentModel) return t('mode.modelDefault')
-    const match = modelList.find(isActiveModel)
-    if (match) return match.displayName || match.value
-    return currentModel.replace(/^claude-/, '').replace(/-\d{8}$/, '')
-  }, [currentModel, modelList, t])
+  const activeModel = findModelOption(currentModel, modelList)
+  const label = modelLabel(currentModel, modelList, t)
 
   return (
     <div className="mode-menu" ref={ref}>
@@ -135,7 +128,7 @@ export function ModelMenu({
         className="mode-trigger"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title={currentModel ?? t('mode.modelDefault')}
+        title={label}
       >
         <span className="mode-trigger-label">{label}</span>
         <ChevronDown size={11} />
@@ -144,24 +137,24 @@ export function ModelMenu({
         <div className="mode-popover">
           <div className="mode-popover-head">
             {t('mode.model')}
-            {currentModel && <span className="mode-popover-current">{currentModel}</span>}
+            <span className="mode-popover-current" title={label}>{label}</span>
           </div>
           <div className="mode-model-list">
             {modelList.map((model) => (
               <button
                 key={model.value}
                 type="button"
-                className={`mode-model-item ${isActiveModel(model) ? 'is-active' : ''}`}
+                className={`mode-model-item ${model === activeModel ? 'is-active' : ''}`}
                 onClick={() => {
                   onChangeModel(model.value)
                   setOpen(false)
                 }}
               >
                 <span className="mode-model-check">
-                  {isActiveModel(model) ? <Check size={11} /> : null}
+                  {model === activeModel ? <Check size={11} /> : null}
                 </span>
                 <span className="mode-model-body">
-                  <span className="mode-model-name">{model.displayName || model.value}</span>
+                  <span className="mode-model-name">{modelLabel(model.value, modelList, t)}</span>
                   {model.description && (
                     <span className="mode-model-desc">{model.description}</span>
                   )}

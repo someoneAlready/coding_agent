@@ -245,8 +245,8 @@ export class ClaudeProcess extends EventEmitter {
   }
 
   async listModels(): Promise<UsageInfo | null> {
-    const reply = (await this.request('list_models')) as UsageInfo
-    return reply?.models ? reply : null
+    const reply = (await this.request('list_models', {}, 8000)) as UsageInfo | null
+    return Array.isArray(reply?.models) && reply.models.length ? reply : null
   }
 
   respondToControlRequest(

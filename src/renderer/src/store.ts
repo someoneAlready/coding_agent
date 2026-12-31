@@ -61,7 +61,7 @@ interface AppStore {
   /** Session history per project cwd, loaded lazily when a project expands. */
   projectHistories: Record<string, SessionSummary[]>
   historyLoading: Record<string, boolean>
-  /** Models the CLI reports via list_models; empty until a session is live. */
+  /** Cached startup catalog, replaced by the latest CLI response. */
   models: ModelOption[]
   composerDrafts: Record<string, ComposerDraft>
   /** Specs for the current project. */
@@ -149,7 +149,7 @@ export const useStore = create<AppStore>((set) => ({
   pendingProjectDelete: null,
 
   setBoot: (binaryPath, binaryVersion, settings) =>
-    set({ booted: true, binaryPath, binaryVersion, settings }),
+    set({ booted: true, binaryPath, binaryVersion, settings, models: settings.modelCatalog ?? [] }),
 
   setSettings: (settings) => set({ settings }),
 

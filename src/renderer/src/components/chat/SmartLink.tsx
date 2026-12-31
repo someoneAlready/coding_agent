@@ -1,13 +1,16 @@
-import { useRef, useState } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
 import { FolderOpen, FileText } from 'lucide-react'
-import { useStore } from '../../store'
 import { useDismiss } from '../../hooks/useDismiss'
 import { useT } from '../../i18n'
+
+/** Chat and specs can be visible together with different working directories. */
+export const LinkCwdContext = createContext('')
 
 interface MenuState {
   x: number
   y: number
   path: string
+  cwd: string
   isDirectory: boolean
 }
 
@@ -23,7 +26,7 @@ export function SmartLink({
   href?: string
   children?: React.ReactNode
 }): React.JSX.Element {
-  const cwd = useStore((s) => s.cwd)
+  const cwd = useContext(LinkCwdContext)
   const t = useT()
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [missing, setMissing] = useState(false)
@@ -39,7 +42,14 @@ export function SmartLink({
       void window.claude.openExternal(href)
       return
     }
-    void window.claude.statPath(href, cwd ?? '').then((info) => {
+    // Markdown URL-encodes spaces and non-ASCII characters in local links.
+    let path = href
+    try {
+      path = decodeURIComponent(href)
+    } catch {
+      // A literal percent sign in a filename need not be a valid escape.
+    }
+    void window.claude.statPath(path, cwd).then((info) => {
       if (!info.exists) {
         setMissing(true)
         setTimeout(() => setMissing(false), 2500)
@@ -47,17 +57,17 @@ export function SmartLink({
       }
       const x = Math.max(8, Math.min(event.clientX, window.innerWidth - 200))
       const y = Math.max(8, Math.min(event.clientY, window.innerHeight - 110))
-      setMenu({ x, y, path: href, isDirectory: info.isDirectory })
+      setMenu({ x, y, path, cwd, isDirectory: info.isDirectory })
     })
   }
 
   const open = (): void => {
-    if (menu) void window.claude.openPath(menu.path, cwd ?? '')
+    if (menu) void window.claude.openPath(menu.path, menu.cwd)
     setMenu(null)
   }
 
   const reveal = (): void => {
-    if (menu) void window.claude.revealInFolder(menu.path, cwd ?? '')
+    if (menu) void window.claude.revealInFolder(menu.path, menu.cwd)
     setMenu(null)
   }
 

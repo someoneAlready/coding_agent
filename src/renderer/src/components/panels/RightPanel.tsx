@@ -3,6 +3,7 @@ import { Cpu } from 'lucide-react'
 import type { SessionState } from '../../store'
 import { useStore } from '../../store'
 import { formatTokens } from '../../lib/format'
+import { formatCostModelNames, modelLabel } from '../../lib/modelLabels'
 import { Pill } from '../common/Button'
 import { useT } from '../../i18n'
 import { ContextWindow } from './ContextWindow'
@@ -27,6 +28,8 @@ export function RightPanel({ session, onCommit }: RightPanelProps): React.JSX.El
 /** Context / MCP / tool catalog, hosted inside whatever tab strip the caller renders. */
 export function RightPanelBody({ session, onCommit }: RightPanelProps): React.JSX.Element {
   const t = useT()
+  const models = useStore((s) => s.models)
+  const currentModelLabel = modelLabel(session.model ?? session.init?.model, models, t)
   const [cost, setCost] = useState<string | null>(null)
   const [loadingCost, setLoadingCost] = useState(false)
 
@@ -76,11 +79,11 @@ export function RightPanelBody({ session, onCommit }: RightPanelProps): React.JS
         <>
                 <div className="panel-section">
                   <div className="panel-section-head">
-                    <span>Model · {session.permissionMode}</span>
+                    <span>{t('panel.model')} · {session.permissionMode}</span>
                   </div>
                   <div className="panel-row">
                     <Cpu size={12} />
-                    <span className="panel-mono">{session.model ?? session.init?.model ?? 'default'}</span>
+                    <span className="panel-mono" title={currentModelLabel}>{currentModelLabel}</span>
                   </div>
                   {session.lastResult?.usage && (
                     <div className="panel-kv">
@@ -112,7 +115,7 @@ export function RightPanelBody({ session, onCommit }: RightPanelProps): React.JS
                       {loadingCost ? t('common.loading') : t('common.refresh')}
                     </button>
                   </div>
-                  {cost ? <pre className="panel-cost">{cost}</pre> : <div className="panel-empty">{t('common.notLoaded')}</div>}
+                  {cost ? <pre className="panel-cost">{formatCostModelNames(cost, models, t)}</pre> : <div className="panel-empty">{t('common.notLoaded')}</div>}
                 </div>
         </>
 

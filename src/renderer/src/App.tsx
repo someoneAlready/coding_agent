@@ -11,8 +11,10 @@ import { buildUserContent } from './lib/messageContent'
 import { EMPTY_DRAFT, useStore, newSessionState, useActiveSession, type SessionState } from './store'
 import { Sidebar } from './components/sidebar/Sidebar'
 import { ChatView } from './components/chat/ChatView'
+import { LinkCwdContext } from './components/chat/SmartLink'
 import { Composer } from './components/composer/Composer'
 import { RightPanelBody } from './components/panels/RightPanel'
+import { ChromePanel } from './components/panels/ChromePanel'
 import { SpecPanel } from './components/specs/SpecPanel'
 import { PermissionDialog } from './components/permission/PermissionDialog'
 import { SettingsDialog } from './components/settings/SettingsDialog'
@@ -42,7 +44,11 @@ export default function App(): React.JSX.Element {
   const pendingDelete = useStore((s) => s.pendingProjectDelete)
   const setPendingDelete = useStore((s) => s.setPendingProjectDelete)
   const [showPanel, setShowPanel] = useState(true)
-  const [panelTab, setPanelTab] = useState<'details' | 'specs'>('details')
+  const [panelTab, setPanelTab] = useState<'details' | 'specs' | 'chrome'>('details')
+  const showChrome = useCallback(() => {
+    // Never unmount the specs editor while a draft is open.
+    setPanelTab((current) => current === 'details' ? 'chrome' : current)
+  }, [])
   const [showSettings, setShowSettings] = useState(false)
   const [showTrash, setShowTrash] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -53,6 +59,21 @@ export default function App(): React.JSX.Element {
   const conversationRef = useRef<HTMLDivElement>(null)
   const historyRequests = useRef(new Map<string, Promise<void>>())
   const resuming = useRef(new Set<string>())
+
+  const loadingModels = useRef(false)
+  const loadModels = useCallback(async (refresh = false) => {
+    const { models, activeId } = useStore.getState()
+    if (loadingModels.current || (!refresh && models.length)) return
+    loadingModels.current = true
+    try {
+      const info = await window.claude.listModels(refresh ? undefined : activeId ?? undefined)
+      if (info?.models.length) useStore.getState().setModels(info.models)
+    } catch {
+      /* keep the cached or built-in list */
+    } finally {
+      loadingModels.current = false
+    }
+  }, [])
 
   /* ---------------- boot ---------------- */
 
@@ -70,10 +91,10 @@ export default function App(): React.JSX.Element {
       ])
       useStore.getState().setLocale(locale)
       useStore.getState().setBoot(runtime.binaryPath, runtime.version, loaded)
+      // Refresh independently of project history and any active session.
+      void loadModels(true)
       const lastProject = loaded.recentProjects[0]?.cwd ?? null
       if (lastProject) await openProject(lastProject)
-      // Warm the model catalog so the first menu open already shows it.
-      void loadModels()
     })()
     // openProject is stable via useCallback; run this once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -403,22 +424,6 @@ export default function App(): React.JSX.Element {
     useStore.getState().setSettings(next)
   }, [])
 
-  /**
-   * Ask for the model catalog. The main process resolves it from a live
-   * session, its persisted cache, or a throwaway CLI process, so this works
-   * before any session has started; until it lands the composer falls back
-   * to a static list.
-   */
-  const loadModels = useCallback(async () => {
-    if (useStore.getState().models.length > 0) return
-    try {
-      const info = await window.claude.listModels(useStore.getState().activeId ?? '')
-      if (info?.models?.length) useStore.getState().setModels(info.models)
-    } catch {
-      /* keep the fallback list */
-    }
-  }, [])
-
   /* ---------------- project deletion ---------------- */
 
   const forgetProject = useCallback(async (projectCwd: string) => {
@@ -556,7 +561,7 @@ export default function App(): React.JSX.Element {
 
           <div className="stage" ref={conversationRef}>
             {session ? (
-              <>
+              <LinkCwdContext value={session.cwd}>
                 <ChatView
                   session={session}
                   showThinking={settings?.showThinking ?? true}
@@ -578,7 +583,7 @@ export default function App(): React.JSX.Element {
                   onChangeEffort={(effort) => void changeEffort(effort)}
                   onNewSession={() => setNewSessionProject(session.projectCwd)}
                 />
-              </>
+              </LinkCwdContext>
             ) : (
               <NoSession
                 cwd={cwd}
@@ -608,7 +613,21 @@ export default function App(): React.JSX.Element {
                 {t('sidebar.specs')}
                 {specs.length > 0 && <span className="section-count">{specs.length}</span>}
               </button>
+              <button
+                type="button"
+                className={`panel-tab ${panelTab === 'chrome' ? 'is-active' : ''}`}
+                onClick={() => setPanelTab('chrome')}
+              >
+                Chrome
+              </button>
             </div>
+            <ChromePanel
+              key={session?.localId}
+              localId={session?.localId}
+              running={!!session?.running}
+              visible={panelTab === 'chrome'}
+              onDetected={showChrome}
+            />
             {panelTab === 'details' ? (
               session ? (
                 <RightPanelBody session={session} onCommit={sendCommitPrompt} />
@@ -617,9 +636,11 @@ export default function App(): React.JSX.Element {
                   <div className="panel-empty">{t('common.notLoaded')}</div>
                 </div>
               )
-            ) : (
-              <SpecPanel cwd={cwd} onRunTask={(prompt) => void runSpecTask(prompt)} />
-            )}
+            ) : panelTab === 'specs' ? (
+              <LinkCwdContext value={cwd}>
+                <SpecPanel cwd={cwd} onRunTask={(prompt) => void runSpecTask(prompt)} />
+              </LinkCwdContext>
+            ) : null}
           </aside>
         )}
       </div>

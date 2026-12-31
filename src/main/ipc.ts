@@ -27,8 +27,9 @@ import type {
 } from '@shared/types'
 
 import { SessionManager, buildSessionEnv } from './claude/SessionManager'
-import { cachedModels, fetchModelsFromTempProcess, rememberModels } from './claude/models'
+import { cachedModelCatalog } from './claude/models'
 import { EventBus } from './eventBus'
+import { watchChrome } from './chromePreview'
 import { readPayload } from './payloadStore'
 import { loadSettings, forgetProject, rememberProject, saveSettings } from './settings'
 import { canonicalCwd, deleteProjectHistory, loadHistory } from './claude/sessionStore'
@@ -67,7 +68,15 @@ export async function initRuntime(): Promise<RuntimeInfo> {
     }
     const version = await probeVersionAsync(resolved.path)
     const binary: ResolvedBinary = { ...resolved, version }
-    runtime = { binary, manager: new SessionManager(binary.path, buildSessionEnv(binary.path)) }
+    const env = buildSessionEnv(binary.path)
+    if (process.platform === 'darwin' && process.arch === 'arm64') {
+      // Use the standalone shell rather than launching Google Chrome.app (even headless).
+      const dir = app.isPackaged
+        ? join(process.resourcesPath, 'browser-engine')
+        : join(app.getAppPath(), 'node_modules/.cache/ca-chrome/chrome-headless-shell-mac-arm64')
+      env.AGENT_BROWSER_EXECUTABLE_PATH = join(dir, 'chrome-headless-shell')
+    }
+    runtime = { binary, manager: new SessionManager(binary.path, env) }
     return runtime
   })()
   return runtimeReady
@@ -165,7 +174,33 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     return manager.create(randomUUID(), options)
   })
 
+  // Only the foreground conversation can subscribe; never accept a path or port from the renderer.
+  let preview: { id: string; localId: string } & ReturnType<typeof watchChrome> | undefined
+  ipcMain.on(IPC.chromeWatch, ({ sender }, id: string, localId: string, name: string | null) => {
+    if (sender !== getWindow()?.webContents || !runtime.manager?.get(localId)) return
+    preview?.stop()
+    const subscription = watchChrome(localId, name, (event) => {
+      if (!sender.isDestroyed()) sender.send(IPC.chromePreview, id, event)
+    })
+    const stop = (): void => {
+      subscription.stop()
+      sender.off('destroyed', stop)
+      sender.off('did-start-loading', stop)
+      preview = undefined
+    }
+    preview = { id, localId, stop, send: subscription.send }
+    sender.once('destroyed', stop)
+    sender.once('did-start-loading', stop)
+  })
+  ipcMain.on(IPC.chromeInput, ({ sender }, id: string, stream: number, input) => {
+    if (sender === getWindow()?.webContents && preview?.id === id) preview.send(stream, input)
+  })
+  ipcMain.on(IPC.chromeStop, ({ sender }, id: string) => {
+    if (sender === getWindow()?.webContents && preview?.id === id) preview.stop()
+  })
+
   ipcMain.handle(IPC.sessionClose, (_event, localId: string) => {
+    if (preview?.localId === localId) preview.stop()
     runtime.manager?.close(localId)
   })
 
@@ -223,28 +258,15 @@ export function registerIpc(getWindow: () => BrowserWindow | null): void {
     return (await runtime.manager?.get(localId)?.getSessionCost()) ?? null
   })
 
-  ipcMain.handle(IPC.sessionListModels, async (_event, localId: string): Promise<UsageInfo | null> => {
-    // 1. A live session answers with the freshest catalog.
-    const session = localId ? runtime.manager?.get(localId) : undefined
-    if (session) {
-      const info = (await session.listModels()) ?? null
-      if (info) {
-        rememberModels(info.models)
-        return info
-      }
+  ipcMain.handle(IPC.sessionListModels, async (_event, localId?: string): Promise<UsageInfo | null> => {
+    const { manager } = await awaitRuntime()
+    if (localId) {
+      const info = await manager?.get(localId)?.listModels().catch(() => null)
+      const available = info ?? cachedModelCatalog()
+      if (available) return available
     }
-    // 2. The catalog fetched earlier (persisted in settings).
-    const cached = cachedModels()
-    if (cached) return { models: cached }
-    // 3. One throwaway CLI process, so new sessions see the list too.
-    const binary = runtime.binary
-    if (!binary) return null
-    const info = await fetchModelsFromTempProcess(binary.path, buildSessionEnv(binary.path))
-    if (info) {
-      rememberModels(info.models)
-      return info
-    }
-    return null
+    // A request without a session id is a fresh global refresh, even on cache hits.
+    return manager ? manager.refreshModels() : cachedModelCatalog()
   })
 
   ipcMain.handle(IPC.historyList, async (_event, cwd: string): Promise<SessionSummary[]> => {

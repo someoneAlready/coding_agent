@@ -1,7 +1,9 @@
 import { EventEmitter } from 'node:events'
 import type { CreateSessionOptions, LocalSession, SessionEvent } from '@shared/types'
+import { browserNamespace } from '../chromePreview'
 import { cleanChildEnv } from './ClaudeProcess'
 import { ClaudeSession } from './ClaudeSession'
+import { refreshModelCatalog } from './models'
 import { loadSettings } from '../settings'
 import { loginShellPath, searchPath } from './resolveBinary'
 import { canonicalCwd } from './sessionStore'
@@ -46,7 +48,13 @@ export class SessionManager extends EventEmitter {
       ...options,
       model: options.model ?? settings.model ?? undefined
     }
-    const session = new ClaudeSession(localId, merged, this.binary, this.env, (event: SessionEvent) =>
+    const env = {
+      ...this.env,
+      AGENT_BROWSER_NAMESPACE: browserNamespace(localId),
+      AGENT_BROWSER_HEADED: 'false',
+      AGENT_BROWSER_AUTO_CONNECT: 'false'
+    }
+    const session = new ClaudeSession(localId, merged, this.binary, env, (event: SessionEvent) =>
       this.emit('session-event', { localId, event })
     )
     const meta: LocalSession = {
@@ -62,6 +70,10 @@ export class SessionManager extends EventEmitter {
 
     session.start()
     return { ...meta }
+  }
+
+  refreshModels() {
+    return refreshModelCatalog(this.binary, this.env)
   }
 
   get(localId: string): ClaudeSession | undefined {

@@ -8,8 +8,13 @@ files:
   - package.json
   - '!**/*.map'
 asar: true
+beforePack: scripts/prepare-chrome.cjs
 mac:
   icon: build/icon.icns
+  extraResources:
+    - from: node_modules/.cache/ca-chrome/chrome-headless-shell-mac-arm64
+      # Keep the directory name distinct from the executable for macOS codesign.
+      to: browser-engine
   target:
     - target: dmg
       arch: [arm64]

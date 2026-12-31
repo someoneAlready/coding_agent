@@ -3,6 +3,7 @@ import { IPC } from '@shared/ipc'
 import type {
   AppSettings,
   ClaudeApi,
+  ChromePreviewEvent,
   ContextUsage,
   CreateSessionOptions,
   CreateSpecOptions,
@@ -44,7 +45,22 @@ const api: ClaudeApi = {
   getContextUsage: (localId: string): Promise<ContextUsage | null> =>
     ipcRenderer.invoke(IPC.sessionContextUsage, localId),
   getSessionCost: (localId: string): Promise<string | null> => ipcRenderer.invoke(IPC.sessionCost, localId),
-  listModels: (localId: string) => ipcRenderer.invoke(IPC.sessionListModels, localId),
+  watchChrome: (localId, name, listener) => {
+    const id = crypto.randomUUID()
+    const handler = (_event: unknown, subscription: string, event: ChromePreviewEvent): void => {
+      if (subscription === id) listener(event)
+    }
+    ipcRenderer.on(IPC.chromePreview, handler)
+    ipcRenderer.send(IPC.chromeWatch, id, localId, name)
+    return {
+      send: (stream, input) => ipcRenderer.send(IPC.chromeInput, id, stream, input),
+      stop: () => {
+        ipcRenderer.removeListener(IPC.chromePreview, handler)
+        ipcRenderer.send(IPC.chromeStop, id)
+      }
+    }
+  },
+  listModels: (localId?: string) => ipcRenderer.invoke(IPC.sessionListModels, localId),
   listWorktrees: (cwd) => ipcRenderer.invoke(IPC.worktreeList, cwd),
   getWorktreeChanges: (localId) => ipcRenderer.invoke(IPC.worktreeChanges, localId),
   createWorktree: (cwd, name) => ipcRenderer.invoke(IPC.worktreeCreate, cwd, name),
